@@ -17,6 +17,10 @@ android {
     buildTypes {
         release { isMinifyEnabled = false }
     }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 }
 
 val ndkBuild = providers.environmentVariable("ANDROID_NDK_HOME")
@@ -50,3 +54,8 @@ val buildInputHelper by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild").configure { dependsOn(buildInputHelper) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
