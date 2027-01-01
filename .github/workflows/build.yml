@@ -19,11 +19,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: NDK 27.2.12479018 Kur
-        run: |
-          sdkmanager "ndk;27.2.12479018"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
-
       - name: Gradle Kur ve APK Derle
         uses: gradle/actions/setup-gradle@v4
         with:
