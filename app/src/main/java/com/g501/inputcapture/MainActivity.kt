@@ -30,7 +30,7 @@ class MainActivity : Activity() {
     private var hidDevice: BluetoothHidDevice? = null
     private var hidReady = false
 
-    private val mainExecutor: Executor
+    private val hidExecutor: Executor
         get() = Executor { command -> runOnUiThread(command) }
 
     private fun append(s: String) {
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
                 settings,
                 null,
                 null,
-                mainExecutor,
+                hidExecutor,
                 hidCallback
             )
 
