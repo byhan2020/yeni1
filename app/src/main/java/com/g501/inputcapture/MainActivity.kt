@@ -26,6 +26,9 @@ class MainActivity : Activity() {
     @Volatile private var process: Process? = null
     @Volatile private var running = false
 
+    @Volatile private var connectedDevice: BluetoothDevice? = null
+    @Volatile private var mouseButtons = 0
+
     private var bluetoothAdapter: BluetoothAdapter? = null
     private var hidDevice: BluetoothHidDevice? = null
     private var hidReady = false
@@ -51,7 +54,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "G501 Bluetooth HID Test 0.1"
+            text = "G501 Bluetooth HID Test 0.2"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -168,6 +171,7 @@ class MainActivity : Activity() {
                 if (profile == BluetoothProfile.HID_DEVICE) {
                     hidDevice = null
                     hidReady = false
+                    connectedDevice = null
                     append("Bluetooth HID profili bağlantısı kesildi.")
                 }
             }
@@ -255,6 +259,7 @@ class MainActivity : Activity() {
                     append("BAŞARILI: Bluetooth HID mouse profili kaydedildi.")
                     append("Windows bilgisayarla bağlantı kurabilirsiniz.")
                 } else {
+                    connectedDevice = null
                     append("HATA: Bluetooth HID profili kaydı kaldırıldı.")
                 }
             }
@@ -264,14 +269,19 @@ class MainActivity : Activity() {
                 state: Int
             ) {
                 when (state) {
-                    BluetoothProfile.STATE_CONNECTED ->
+                    BluetoothProfile.STATE_CONNECTED -> {
+                        connectedDevice = device
                         append("BAĞLANDI: ${device.name}")
+                    }
 
                     BluetoothProfile.STATE_CONNECTING ->
                         append("Bilgisayara bağlanılıyor...")
 
-                    BluetoothProfile.STATE_DISCONNECTED ->
+                    BluetoothProfile.STATE_DISCONNECTED -> {
+                        connectedDevice = null
+                        mouseButtons = 0
                         append("Bluetooth bağlantısı kesildi.")
+                    }
 
                     BluetoothProfile.STATE_DISCONNECTING ->
                         append("Bağlantı kesiliyor...")
@@ -314,6 +324,84 @@ class MainActivity : Activity() {
 
         } catch (e: Exception) {
             append("Cihaz seçme hatası: ${e.message}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun sendMouseReport(
+        x: Int = 0,
+        y: Int = 0,
+        wheel: Int = 0
+    ) {
+        val device = connectedDevice ?: return
+        val hid = hidDevice ?: return
+
+        if (!hidReady) return
+
+        val report = byteArrayOf(
+            mouseButtons.toByte(),
+            x.toByte(),
+            y.toByte(),
+            wheel.toByte()
+        )
+
+        val sent = hid.sendReport(device, 0, report)
+
+        if (!sent) {
+            append("UYARI: Bluetooth mouse raporu gönderilemedi.")
+        }
+    }
+
+    private fun sendMovement(axis: String, value: Int) {
+        var remaining = value
+
+        while (remaining != 0) {
+            val step = remaining.coerceIn(-127, 127)
+
+            when (axis) {
+                "X" -> sendMouseReport(x = step)
+                "Y" -> sendMouseReport(y = step)
+            }
+
+            remaining -= step
+        }
+    }
+
+    private fun parseMouseEvent(line: String) {
+        val match = Regex(
+            """EVENT type=(KEY|REL) code=(\d+) value=(-?\d+)"""
+        ).find(line) ?: return
+
+        val type = match.groupValues[1]
+        val code = match.groupValues[2].toInt()
+        val value = match.groupValues[3].toInt()
+
+        if (type == "KEY") {
+            val mask = when (code) {
+                272 -> 1
+                273 -> 2
+                274 -> 4
+                else -> return
+            }
+
+            mouseButtons = if (value != 0) {
+                mouseButtons or mask
+            } else {
+                mouseButtons and mask.inv()
+            }
+
+            sendMouseReport()
+            return
+        }
+
+        if (type == "REL") {
+            when (code) {
+                0 -> sendMovement("X", value)
+                1 -> sendMovement("Y", value)
+                8 -> sendMouseReport(
+                    wheel = value.coerceIn(-127, 127)
+                )
+            }
         }
     }
 
@@ -378,7 +466,10 @@ class MainActivity : Activity() {
                     BufferedReader(
                         InputStreamReader(p.inputStream)
                     ).useLines { lines ->
-                        lines.forEach { append(it) }
+                        lines.forEach {
+                            parseMouseEvent(it)
+                            append(it)
+                        }
                     }
                 }
 
@@ -386,7 +477,9 @@ class MainActivity : Activity() {
                     BufferedReader(
                         InputStreamReader(p.errorStream)
                     ).useLines { lines ->
-                        lines.forEach { append("HATA: $it") }
+                        lines.forEach {
+                            append("HATA: $it")
+                        }
                     }
                 }
 
